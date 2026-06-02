@@ -1,0 +1,14 @@
+[
+  {
+    "role": "user",
+    "content": "Hi! My name is Alice.",
+    "tool_name": null,
+    "tool_call_id": null
+  },
+  {
+    "role": "assistant",
+    "content": "Nice to meet you! I'll remember your name.",
+    "tool_name": null,
+    "tool_call_id": null
+  }
+]

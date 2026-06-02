@@ -1,0 +1,120 @@
+[project]
+name = "toolproxy"
+version = "0.4.0"
+description = "Universal tool-calling wrapper for any LLM — native and emulated function calling, caching, retry, persistent memory, and FastAPI integration"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "toolproxy contributors" },
+]
+keywords = [
+    "llm",
+    "tool-calling",
+    "function-calling",
+    "agent",
+    "agents",
+    "ai",
+    "openrouter",
+    "ollama",
+    "openai",
+    "anthropic",
+    "gemini",
+    "groq",
+    "mcp",
+    "model-context-protocol",
+    "fastapi",
+    "caching",
+    "retry",
+    "memory",
+    "streaming",
+    "structured-output",
+    "pydantic",
+    "async",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
+    "Typing :: Typed",
+]
+dependencies = [
+    "pydantic>=2.0",
+    "httpx>=0.25",
+    "openai>=1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-asyncio>=0.21",
+    "pytest-mock>=3.0",
+    "pytest-cov>=4.0",
+    "build>=1.0",
+    "twine>=5.0",
+]
+anthropic = [
+    "anthropic>=0.25",
+]
+gemini = [
+    # No extra package needed — uses Google's OpenAI-compat endpoint
+]
+groq = [
+    # No extra package needed — uses Groq's OpenAI-compat endpoint
+]
+cohere = [
+    # No extra package needed — uses Cohere's OpenAI-compat endpoint
+]
+fastapi = [
+    "fastapi>=0.110",
+    "httpx>=0.25",
+]
+otel = [
+    "opentelemetry-sdk>=1.20",
+    "opentelemetry-api>=1.20",
+]
+full = [
+    "anthropic>=0.25",
+    "fastapi>=0.110",
+    "opentelemetry-sdk>=1.20",
+    "opentelemetry-api>=1.20",
+]
+
+[project.urls]
+Homepage = "https://github.com/yourusername/toolproxy"
+Repository = "https://github.com/yourusername/toolproxy"
+"Bug Tracker" = "https://github.com/yourusername/toolproxy/issues"
+Changelog = "https://github.com/yourusername/toolproxy/blob/main/README.md#changelog"
+Documentation = "https://github.com/yourusername/toolproxy#readme"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/toolproxy"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/",
+    "tests/",
+    "examples/",
+    "README.md",
+    "LICENSE",
+    "pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.hatch.version]
+path = "src/toolproxy/__init__.py"
