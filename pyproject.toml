@@ -93,11 +93,11 @@ full = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourusername/toolproxy"
-Repository = "https://github.com/yourusername/toolproxy"
-"Bug Tracker" = "https://github.com/yourusername/toolproxy/issues"
-Changelog = "https://github.com/yourusername/toolproxy/blob/main/README.md#changelog"
-Documentation = "https://yourusername.github.io/toolproxy/"
+Homepage = "https://github.com/Dheena731/toolproxy"
+Repository = "https://github.com/Dheena731/toolproxy"
+"Bug Tracker" = "https://github.com/Dheena731/toolproxy/issues"
+Changelog = "https://github.com/Dheena731/toolproxy/blob/main/README.md#changelog"
+Documentation = "https://dheena731.github.io/toolproxy/"
 
 [build-system]
 requires = ["hatchling"]

@@ -3,7 +3,7 @@
 [![PyPI version](https://badge.fury.io/py/toolproxy.svg)](https://pypi.org/project/toolproxy/)
 [![Python Versions](https://img.shields.io/pypi/pyversions/toolproxy.svg)](https://pypi.org/project/toolproxy/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-396%20passing-brightgreen)](https://github.com/your-org/toolproxy)
+[![Tests](https://img.shields.io/badge/tests-396%20passing-brightgreen)](https://github.com/Dheena731/toolproxy)
 
 **Universal Tool-Calling Wrapper for Non-Tool-Native LLMs**
 
