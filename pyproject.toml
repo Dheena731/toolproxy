@@ -1,7 +1,7 @@
 [project]
 name = "toolproxy"
-version = "0.4.0"
-description = "Universal tool-calling wrapper for any LLM — native and emulated function calling, caching, retry, persistent memory, and FastAPI integration"
+version = "0.6.0"
+description = "Universal tool-calling wrapper for any LLM — native & emulated function calling, argument auto-repair, usage budgets, loop detection, caching, retry, persistent SQLite memory, structured output, and FastAPI integration"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -81,11 +81,15 @@ otel = [
     "opentelemetry-sdk>=1.20",
     "opentelemetry-api>=1.20",
 ]
+langchain = [
+    "langchain-core>=0.1",
+]
 full = [
     "anthropic>=0.25",
     "fastapi>=0.110",
     "opentelemetry-sdk>=1.20",
     "opentelemetry-api>=1.20",
+    "langchain-core>=0.1",
 ]
 
 [project.urls]
@@ -93,7 +97,7 @@ Homepage = "https://github.com/yourusername/toolproxy"
 Repository = "https://github.com/yourusername/toolproxy"
 "Bug Tracker" = "https://github.com/yourusername/toolproxy/issues"
 Changelog = "https://github.com/yourusername/toolproxy/blob/main/README.md#changelog"
-Documentation = "https://github.com/yourusername/toolproxy#readme"
+Documentation = "https://yourusername.github.io/toolproxy/"
 
 [build-system]
 requires = ["hatchling"]

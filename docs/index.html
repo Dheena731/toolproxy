@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="toolproxy — Universal Tool-Calling Wrapper for Non-Tool-Native LLMs. One API, every model, sync and async." />
+  <title>toolproxy · Universal Tool-Calling Wrapper for LLMs</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ===== Top bar ===== -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark">⛓</span>
+      <span class="brand-name">toolproxy</span>
+      <span class="brand-ver">v0.6</span>
+    </a>
+    <nav class="topnav">
+      <a href="#quick-start">Quick Start</a>
+      <a href="#core-api">API</a>
+      <a href="#v06">v0.6</a>
+      <a href="#changelog">Changelog</a>
+      <a class="topnav-gh" href="https://pypi.org/project/toolproxy/" target="_blank" rel="noopener">PyPI ↗</a>
+    </nav>
+    <button id="navToggle" class="nav-toggle" aria-label="Toggle navigation">☰</button>
+  </div>
+</header>
+
+<!-- ===== Hero ===== -->
+<section class="hero" id="top">
+  <div class="hero-inner">
+    <span class="hero-badge">Now shipping v0.6 · Reliability &amp; Guardrails</span>
+    <h1 class="hero-title">Universal Tool-Calling<br />for <span class="accent">Non-Tool-Native LLMs</span></h1>
+    <p class="hero-sub">
+      A provider-agnostic Python library that adds reliable tool/function calling to
+      <em>any</em> LLM — even models with no native tool-calling support.
+      One API, every model, sync and async.
+    </p>
+    <div class="hero-cta">
+      <a class="btn btn-primary" href="#installation">Get Started</a>
+      <a class="btn btn-ghost" href="#v06">What's new in v0.6 →</a>
+    </div>
+    <div class="hero-badges">
+      <img src="https://img.shields.io/pypi/pyversions/toolproxy.svg" alt="Python versions" />
+      <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License" />
+      <img src="https://img.shields.io/badge/tests-274%20passing-brightgreen" alt="Tests passing" />
+    </div>
+  </div>
+  <div class="hero-code">
+    <pre><code class="language-python">from toolproxy import UniversalAgent, tool
+
+@tool
+def get_weather(city: str) -> str:
+    """Get the current weather for a city."""
+    return f"Sunny, 25°C in {city}"
+
+agent = UniversalAgent(
+    model="openrouter/mistralai/mistral-7b-instruct",
+    tools=[get_weather],
+)
+result = agent.run("What's the weather in Chennai?")
+print(result.content)
+# → "The weather in Chennai is Sunny, 25°C."</code></pre>
+  </div>
+</section>
+
+<!-- ===== Body layout: sidebar + content ===== -->
+<div class="layout">
+
+  <!-- ----- Sidebar TOC ----- -->
+  <aside class="sidebar" id="sidebar">
+    <nav class="toc" aria-label="Table of contents">
+      <p class="toc-title">On this page</p>
+      <a href="#why">Why toolproxy?</a>
+      <a href="#installation">Installation</a>
+      <a href="#quick-start">Quick Start</a>
+      <a href="#how-it-works">How It Works</a>
+      <a href="#models">Supported Models</a>
+      <a href="#core-api">Core API</a>
+      <a href="#tool-decorator" class="toc-sub">@tool Decorator</a>
+      <a href="#universalagent" class="toc-sub">UniversalAgent</a>
+      <a href="#run-arun" class="toc-sub">run() &amp; arun()</a>
+      <a href="#streaming" class="toc-sub">Streaming</a>
+      <a href="#v06">v0.6 · Guardrails</a>
+      <a href="#v04">v0.4 Features</a>
+      <a href="#v05">v0.5 Features</a>
+      <a href="#memory">Memory</a>
+      <a href="#observability">Observability</a>
+      <a href="#policies">Execution Policies</a>
+      <a href="#mcp">MCP Support</a>
+      <a href="#async">Async &amp; Parallel</a>
+      <a href="#env">Environment Variables</a>
+      <a href="#changelog">Changelog</a>
+    </nav>
+  </aside>
+
+  <!-- ----- Main content ----- -->
+  <main class="content">
+
+    <!-- Why -->
+    <section id="why">
+      <h2>Why toolproxy?</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Problem</th><th>toolproxy's Solution</th></tr></thead>
+          <tbody>
+            <tr><td>My model doesn't support function calling</td><td><strong>Emulated mode</strong> — injects a structured JSON protocol into the system prompt</td></tr>
+            <tr><td>I want native tool calls when available</td><td><strong>Auto-detection</strong> — switches transparently based on model capability</td></tr>
+            <tr><td>Switching providers breaks my code</td><td><strong>Single unified API</strong> — same <code>agent.run()</code> for every model</td></tr>
+            <tr><td>Tool calls hit the same API repeatedly</td><td><strong>Result caching</strong> — skip redundant calls, configurable TTL</td></tr>
+            <tr><td>Network blips crash my agent</td><td><strong>Retry with backoff</strong> — automatic recovery from transient failures</td></tr>
+            <tr><td>I lose context between sessions</td><td><strong>Persistent memory</strong> — JSON file-backed history that survives restarts</td></tr>
+            <tr><td>I want to serve my agent as an HTTP API</td><td><strong>FastAPI integration</strong> — one line to expose run/stream/reset endpoints</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Installation -->
+    <section id="installation">
+      <h2>Installation</h2>
+      <pre><code class="language-bash"># Core (no optional deps)
+pip install toolproxy
+
+# With FastAPI integration
+pip install "toolproxy[fastapi]"
+
+# With Anthropic adapter
+pip install "toolproxy[anthropic]"
+
+# Everything
+pip install "toolproxy[full]"</code></pre>
+      <p class="note"><strong>Requires Python 3.10+</strong></p>
+    </section>
+
+    <!-- Quick Start -->
+    <section id="quick-start">
+      <h2>Quick Start</h2>
+      <pre><code class="language-python">from toolproxy import UniversalAgent, tool
+
+@tool
+def search_web(query: str) -> str:
+    """Search the web for recent information."""
+    return f"Top result for '{query}': ..."
+
+@tool
+def calculate(expression: str) -> str:
+    """Evaluate a mathematical expression."""
+    return str(eval(expression))
+
+agent = UniversalAgent(
+    model="openrouter/mistralai/mistral-7b-instruct",
+    tools=[search_web, calculate],
+)
+
+result = agent.run("What is 15% of 240, and who invented Python?")
+print(result.content)
+print(f"Steps taken: {result.steps_taken}")</code></pre>
+    </section>
+
+    <!-- How It Works -->
+    <section id="how-it-works">
+      <h2>How It Works</h2>
+      <pre class="diagram">UniversalAgent.run(prompt)
+    │
+    ├── Planner  ──  auto-detects native vs emulated mode
+    │       ├── Native   → provider tool-call API (OpenAI format)
+    │       └── Emulated → structured JSON schema injected into system prompt
+    │
+    ├── Executor  ──  validates args, runs tool, captures errors
+    │       └── (optional) ToolCache  →  skip if cached result exists
+    │
+    └── LoopController  ──  repeats until "final" answer or max_steps
+            └── (optional) BaseTracer  →  observability hooks</pre>
+
+      <p><strong>Emulated mode protocol</strong> — when native tools aren't available, the model is prompted to output exactly one of:</p>
+      <pre><code class="language-json">{"type": "tool_call", "tool": {"tool_name": "get_weather", "arguments": {"city": "Chennai"}}}
+{"type": "final", "content": "The weather in Chennai is Sunny, 25°C."}</code></pre>
+      <p class="note">Malformed responses are automatically retried (up to <code>parse_retries</code> times, default 3) with a corrective error message.</p>
+    </section>
+
+    <!-- Supported Models -->
+    <section id="models">
+      <h2>Supported Models &amp; Adapters</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Model Prefix</th><th>Backend</th><th>Native Tools</th></tr></thead>
+          <tbody>
+            <tr><td><code>openrouter/...</code></td><td>OpenRouter API</td><td><span class="yes">✅</span> (model-dependent)</td></tr>
+            <tr><td><code>ollama/...</code></td><td>Local Ollama server</td><td><span class="no">❌</span> (emulated)</td></tr>
+            <tr><td><code>anthropic/...</code></td><td>Anthropic API</td><td><span class="yes">✅</span></td></tr>
+            <tr><td><code>gemini/...</code></td><td>Google Gemini</td><td><span class="yes">✅</span></td></tr>
+            <tr><td><code>groq/...</code></td><td>Groq Cloud</td><td><span class="yes">✅</span></td></tr>
+            <tr><td><code>cohere/...</code></td><td>Cohere API</td><td><span class="yes">✅</span></td></tr>
+            <tr><td><code>azure/...</code></td><td>Azure OpenAI</td><td><span class="yes">✅</span></td></tr>
+            <tr><td><em>(no prefix)</em></td><td>OpenAI</td><td><span class="yes">✅</span></td></tr>
+            <tr><td><code>mock/...</code></td><td>MockClient — no API key, for testing</td><td>configurable</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Core API -->
+    <section id="core-api">
+      <h2>Core API</h2>
+
+      <h3 id="tool-decorator">The <code>@tool</code> Decorator</h3>
+      <p>Mark any Python function as a tool. Type hints generate the argument schema automatically:</p>
+      <pre><code class="language-python">from toolproxy import tool
+
+@tool
+def get_stock_price(ticker: str, currency: str = "USD") -> str:
+    """Get the current stock price for a ticker symbol."""
+    return f"{ticker}: $182.50 {currency}"
+
+# Async tools work too
+@tool
+async def fetch_data(url: str) -> str:
+    """Fetch data from a URL asynchronously."""
+    async with httpx.AsyncClient() as client:
+        resp = await client.get(url)
+        return resp.text</code></pre>
+
+      <p>For explicit schemas:</p>
+      <pre><code class="language-python">from pydantic import BaseModel
+from toolproxy import tool
+
+class SearchArgs(BaseModel):
+    query: str
+    max_results: int = 5
+
+@tool(name="web_search", description="Search the web", args_schema=SearchArgs)
+def web_search(query: str, max_results: int = 5) -> str:
+    ...</code></pre>
+
+      <h3 id="universalagent">UniversalAgent</h3>
+      <pre><code class="language-python">from toolproxy import UniversalAgent
+from toolproxy.cache import InMemoryToolCache
+from toolproxy.memory import ConversationBuffer
+from toolproxy.observability import PrintTracer
+
+agent = UniversalAgent(
+    model="openrouter/mistralai/mistral-7b-instruct",
+    tools=[get_weather, search_web],
+
+    # Mode: "auto" (default), "native_only", "emulated_only"
+    mode="auto",
+
+    # Max agent loop iterations
+    max_steps=10,
+
+    # API key (or set OPENROUTER_API_KEY env var)
+    api_key="sk-...",
+
+    # Custom base URL for OpenAI-compatible endpoints
+    base_url="https://my-proxy.example.com/v1",
+
+    # Multi-turn memory (v0.3+)
+    memory=ConversationBuffer(),
+
+    # Observability (v0.3+)
+    tracer=PrintTracer(),
+
+    # Tool result cache (v0.4+)
+    cache=InMemoryToolCache(ttl=300),
+)</code></pre>
+
+      <h3 id="run-arun"><code>run()</code> and <code>arun()</code></h3>
+      <pre><code class="language-python"># Synchronous
+result = agent.run("What is the weather in Chennai?")
+
+# Asynchronous
+result = await agent.arun("What is the weather in Chennai?")
+
+# With options
+result = agent.run(
+    "Tell me about today's AI news",
+    return_trace=True,           # include full tool-call trace
+    max_steps=5,                 # override for this run only (v0.4)
+    extra_tools=[my_new_tool],   # ad-hoc tools for this run only (v0.4)
+    on_tool_call=lambda step, tc: print(f"→ Calling {tc.tool_name}"),
+    on_tool_result=lambda step, tr: print(f"← Result: {tr.output}"),
+    on_model_output=lambda step, text: print(f"Model: {text}"),
+)
+
+print(result.content)       # final answer
+print(result.steps_taken)   # number of loop iterations
+print(result.trace)         # AgentTrace (if return_trace=True)</code></pre>
+
+      <h3 id="streaming">Streaming</h3>
+      <pre><code class="language-python"># Sync streaming
+for chunk in agent.stream("Tell me about the solar system"):
+    if chunk.tool_call:
+        print(f"Calling: {chunk.tool_call.tool_name}")
+    elif chunk.tool_result:
+        print(f"Result: {chunk.tool_result.output}")
+    elif chunk.delta:
+        print(chunk.delta, end="", flush=True)
+    elif chunk.done:
+        print()  # final newline
+
+# Async streaming
+async for chunk in agent.astream("Tell me about the solar system"):
+    ...</code></pre>
+    </section>
+
+    <!-- ===== v0.6 ===== -->
+    <section id="v06" class="v06-section">
+      <div class="v06-flag">NEW · v0.6</div>
+      <h2>Reliability &amp; Guardrails</h2>
+      <p class="lead">
+        Real LLM agents fail in messy, expensive ways: hallucinated argument shapes, runaway
+        pagination loops, repeated identical calls, and invented tool names. v0.6 adds a layer of
+        guardrails that catch these before they cost you money or break your run.
+      </p>
+
+      <pre><code class="language-python">from toolproxy import UniversalAgent, tool
+
+agent = UniversalAgent(
+    model="...",
+    tools=[...],
+    repair_arguments=True,    # auto-repair malformed tool arguments before validation
+    max_tool_calls=20,        # raise BudgetExceededError after 20 tool calls in one run
+    token_budget=8000,        # raise BudgetExceededError past ~8000 approx tokens/run
+    max_repeated_calls=3,     # raise RepeatedToolCallError if same (tool,args) called 3x
+)
+
+result = agent.run("...")
+print(result.usage)   # Usage(steps=2, tool_calls=3, tokens=540) — new in v0.6</code></pre>
+
+      <div class="feature-grid">
+        <article class="feature-card">
+          <div class="feature-icon">🩹</div>
+          <h4>Argument auto-repair</h4>
+          <p>
+            <code>repair_arguments=True</code> fixes the most common tool-format hallucinations
+            <em>before</em> they fail validation: fuzzy-matches misspelled parameter names
+            (<code>citi</code> → <code>city</code>), parses JSON-string values for dict/list
+            params, coerces <code>"5"</code> → <code>5</code> and <code>"true"</code> → <code>True</code>,
+            and unwraps payloads like <code>{"arguments": {…}}</code>. Also available standalone as
+            <code>from toolproxy import repair_arguments</code>.
+          </p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">💸</div>
+          <h4>Usage tracking &amp; budgets</h4>
+          <p>
+            <code>max_tool_calls</code> and <code>token_budget</code> guard against runaway cost and
+            latency — that helpful call quietly paginating into a $2,000 bill. Exceeding a limit
+            raises <code>BudgetExceededError</code>. Every run now returns <code>result.usage</code>
+            with <code>steps</code>, <code>tool_calls</code>, and <code>tokens</code>.
+          </p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">🔁</div>
+          <h4>Repeated-call / loop detection</h4>
+          <p>
+            <code>max_repeated_calls</code> detects tool-timing hallucination — the model stuck
+            calling the <em>same</em> tool with identical args — and raises
+            <code>RepeatedToolCallError</code> to break the loop early instead of burning steps.
+          </p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">💡</div>
+          <h4>Tool-name suggestions</h4>
+          <p>
+            When the model invents a non-existent tool, <code>ToolNotFoundError</code> now suggests
+            the closest real tool name — <em>"Did you mean 'get_weather'?"</em> — making fuzzy
+            hallucinations far easier to diagnose and self-correct.
+          </p>
+        </article>
+      </div>
+
+      <h3 id="v06-exports">New in v0.6</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Kind</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>repair_arguments</code></td><td>export / function</td><td>Standalone argument auto-repair</td></tr>
+            <tr><td><code>UsageTracker</code></td><td>export / class</td><td>Tracks steps, tool calls, and approximate tokens per run</td></tr>
+            <tr><td><code>BudgetExceededError</code></td><td>exception</td><td>Raised when <code>max_tool_calls</code> or <code>token_budget</code> is exceeded</td></tr>
+            <tr><td><code>RepeatedToolCallError</code></td><td>exception</td><td>Raised when the same <code>(tool, args)</code> repeats past <code>max_repeated_calls</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== v0.4 ===== -->
+    <section id="v04">
+      <h2>v0.4 Features</h2>
+
+      <h3 id="caching">Tool Result Caching</h3>
+      <p>Avoid redundant tool calls when the same tool is invoked with identical arguments:</p>
+      <pre><code class="language-python">from toolproxy.cache import InMemoryToolCache, FileToolCache
+
+# In-memory: fast, TTL-based, lost on restart
+agent = UniversalAgent(
+    model="...",
+    tools=[search_web],
+    cache=InMemoryToolCache(
+        ttl=300,        # seconds (None = no expiry)
+        max_size=512,   # max entries (LRU eviction)
+    ),
+)
+
+# File-backed: survives process restarts
+agent = UniversalAgent(
+    model="...",
+    tools=[search_web],
+    cache=FileToolCache("tool_cache.json", ttl=3600),
+)
+
+# Check cache stats
+stats = agent.cache.stats()
+# → {"hits": 12, "misses": 3, "size": 8}
+
+# Invalidate a specific entry
+agent.cache.invalidate("search_web", {"query": "old topic"})
+
+# Clear all cached results
+agent.cache.clear()</code></pre>
+      <p class="note"><strong>How caching works:</strong> The <code>(tool_name, arguments)</code> pair is hashed with SHA-256. On a hit, the tool is skipped entirely and the cached string is returned as the tool result. Only successful results are cached — errors are never stored.</p>
+
+      <h3 id="retry">Retry with Backoff</h3>
+      <p>Automatically recover from transient failures (network drops, HTTP 429/500/503):</p>
+      <pre><code class="language-python">from toolproxy.retry import RetryConfig, with_retry, awith_retry, HTTP_RETRY_CONFIG
+
+# Custom config
+config = RetryConfig(
+    max_attempts=4,
+    initial_delay=1.0,    # seconds before first retry
+    backoff_factor=2.0,   # doubles on each retry: 1s, 2s, 4s
+    max_delay=30.0,       # capped at 30 seconds
+    jitter=True,          # adds ≤10% random jitter
+    retryable_exceptions=(ConnectionError, TimeoutError),
+)
+
+# Wrap any callable
+result = with_retry(lambda: expensive_api_call(), config=config)
+
+# Async version
+result = await awith_retry(lambda: async_api_call(), config=config)
+
+# Pre-built config for HTTP model calls
+from toolproxy.retry import HTTP_RETRY_CONFIG
+result = with_retry(lambda: client.generate(messages), config=HTTP_RETRY_CONFIG)</code></pre>
+
+      <h3 id="file-memory">Persistent File Memory</h3>
+      <p>Keep conversation history across process restarts:</p>
+      <pre><code class="language-python">from toolproxy.memory import JsonFileMemory
+
+agent = UniversalAgent(
+    model="openrouter/mistralai/mistral-7b-instruct",
+    tools=[...],
+    memory=JsonFileMemory(
+        "chat_history.json",
+        max_messages=50,        # keep last 50 non-system messages
+        preserve_system=True,   # system messages are never trimmed
+    ),
+)
+
+# Turn 1 (run 1)
+agent.run("My name is Alice.")
+
+# Turn 2 (run 2, after restart) — Alice is still remembered
+agent.run("What's my name?")
+# → "Your name is Alice."</code></pre>
+      <p class="note">Writes are atomic (<code>.tmp</code> → rename), so history is never corrupted by a crash.</p>
+
+      <h3 id="extensions">Agent Extensions</h3>
+      <p>Dynamically modify agents without rebuilding them:</p>
+      <pre><code class="language-python"># Add a tool after construction
+@tool
+def translate(text: str, language: str) -> str:
+    """Translate text to a language."""
+    ...
+
+agent.add_tool(translate)
+
+# Full reset: clear memory + cache
+agent.reset()
+
+# Per-run max_steps override (restores after run)
+result = agent.run("complex task", max_steps=25)
+
+# Per-run extra tools (removed after run, even on error)
+result = agent.run(
+    "use the special tool",
+    extra_tools=[one_off_tool],
+)
+
+# Check if a tool is registered
+"translate" in agent.registry  # → True
+len(agent.registry)             # → 3
+
+# Access cache stats
+agent.cache.stats()</code></pre>
+
+      <h3 id="fastapi">FastAPI Integration</h3>
+      <p>Expose your agent as a production-ready HTTP service:</p>
+      <pre><code class="language-python">from fastapi import FastAPI
+from toolproxy import UniversalAgent, tool
+from toolproxy.integrations.fastapi import create_agent_router
+
+@tool
+def search(query: str) -> str:
+    """Search for information."""
+    return f"Results for {query}..."
+
+agent = UniversalAgent(
+    model="openrouter/mistralai/mistral-7b-instruct",
+    tools=[search],
+)
+
+app = FastAPI(title="My Agent API")
+app.include_router(
+    create_agent_router(
+        agent,
+        api_key="my-secret-key",  # optional X-API-Key header auth
+    ),
+    prefix="/agent",
+)</code></pre>
+      <p><strong>Endpoints created:</strong></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Method</th><th>Path</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>POST</code></td><td><code>/agent/run</code></td><td>Single-shot: <code>{"prompt": "..."}</code> → <code>{"content": "...", "steps_taken": N}</code></td></tr>
+            <tr><td><code>POST</code></td><td><code>/agent/stream</code></td><td>SSE stream: tool events + text deltas + done event</td></tr>
+            <tr><td><code>POST</code></td><td><code>/agent/reset</code></td><td>Clear memory and cache</td></tr>
+            <tr><td><code>GET</code></td><td><code>/agent/tools</code></td><td>List registered tools with descriptions</td></tr>
+            <tr><td><code>GET</code></td><td><code>/agent/info</code></td><td>Model, mode, tool count, native support flag</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>SSE stream events:</strong></p>
+      <pre><code class="language-json">{"type": "tool_call",   "tool": "search", "args": {"query": "AI"}}
+{"type": "tool_result", "tool": "search", "output": "AI is ..."}
+{"type": "delta",       "text": "Based on "}
+{"type": "delta",       "text": "the search..."}
+{"type": "done",        "content": "Based on the search, AI is ..."}</code></pre>
+      <p>Test with curl:</p>
+      <pre><code class="language-bash">curl -X POST http://localhost:8000/agent/run \
+     -H "Content-Type: application/json" \
+     -H "X-API-Key: my-secret-key" \
+     -d '{"prompt": "What is the weather in Chennai?"}'</code></pre>
+    </section>
+
+    <!-- ===== v0.5 ===== -->
+    <section id="v05">
+      <h2>v0.5 Features</h2>
+
+      <h3 id="parallel-emulated">Parallel Emulated Tools</h3>
+      <p>For models without native function calling support, <code>toolproxy</code> emulates tool calling by guiding the model with an advanced structured prompt. Previously, emulated mode was limited to executing one tool at a time. In v0.5, emulated mode can request and execute <strong>multiple tools in parallel</strong> within a single step:</p>
+      <pre><code class="language-python">agent = UniversalAgent(
+    model="openrouter/google/gemini-2.5-flash",  # emulated tool mode
+    tools=[get_weather, get_stock_price],
+    allow_parallel_emulated=True,  # enabled by default
+)
+
+# If both tools are requested, they execute concurrently in parallel
+await agent.arun("What is the weather in Chennai and the stock price of GOOG?")</code></pre>
+      <p class="note">Under the hood, the planner requests a list of JSON action structures in a single prompt response, and the executor dispatches them concurrently.</p>
+
+      <h3 id="sqlite-memory">SQLite Memory Backend</h3>
+      <p><code>SqliteMemory</code> is a persistent memory provider backed by a local SQLite database file. It enables multi-session isolation, keyword searching, and history trimming.</p>
+      <pre><code class="language-python">from toolproxy.memory import SqliteMemory
+
+memory = SqliteMemory(
+    db_path="chat_history.db",
+    session_id="session-user-42",
+    max_messages=20,       # trim older messages when limit is reached
+    preserve_system=True,  # keep the system prompt intact when trimming
+)
+
+agent = UniversalAgent(
+    model="...",
+    memory=memory,
+)</code></pre>
+      <p><strong>Additional Features:</strong></p>
+      <ul>
+        <li><strong>Search:</strong> Query the database for past messages using SQL <code>LIKE</code> wildcard matching.</li>
+      </ul>
+      <pre><code class="language-python"># Search within the current session:
+results = memory.search("Python")
+
+# Search across all sessions by passing session_id="":
+all_results = memory.search("Python", session_id="")
+
+# Get all active session IDs stored in the database:
+active_sessions = memory.sessions()
+
+# Query the number of messages:
+count = memory.message_count()  # or len(memory)</code></pre>
+
+      <h3 id="structured">Structured Output Agent</h3>
+      <p><code>StructuredOutputAgent</code> wraps a <code>UniversalAgent</code> and ensures that the final response validates against a specific Pydantic model instead of a raw text string. It automatically appends the JSON schema requirements to the prompt, validates the model output, and performs an automatic format-retry loop if validation fails.</p>
+      <pre><code class="language-python">from pydantic import BaseModel
+from toolproxy import UniversalAgent
+from toolproxy.structured import StructuredOutputAgent
+
+class MovieDetails(BaseModel):
+    title: str
+    release_year: int
+    genres: list[str]
+    rating: float
+
+agent = UniversalAgent(model="openai/gpt-4o")
+structured_agent = StructuredOutputAgent(agent, output_schema=MovieDetails, max_retries=1)
+
+response = structured_agent.run("Tell me about Inception")
+# response is a StructuredAgentResponse containing the validated model instance
+movie = response.data
+print(f"{movie.title} ({movie.release_year}) - Rating: {movie.rating}")</code></pre>
+
+      <h3 id="timeout">Tool Timeout &amp; Concurrency</h3>
+      <p>Ensure slow external tools don't freeze your agent, and limit concurrency to prevent rate-limiting or overloading external APIs.</p>
+      <pre><code class="language-python">agent = UniversalAgent(
+    model="...",
+    tools=[slow_tool, other_tool],
+    tool_timeout=5.0,     # cancel any tool execution exceeding 5.0 seconds
+    max_concurrency=3,    # run at most 3 tools in parallel concurrently
+)</code></pre>
+      <p class="note">When a tool exceeds the timeout, <code>toolproxy</code> raises a <code>ToolTimeoutError</code> and logs the event, reporting the failure back to the agent so it can adapt or retry.</p>
+
+      <h3 id="repl">Interactive Chat REPL</h3>
+      <p>Quickly interact with your agent in a command-line interface. It handles multi-turn conversation memory, streams response tokens as they arrive, and prints visual indicators when tools are called.</p>
+      <pre><code class="language-python">agent = UniversalAgent(model="openai/gpt-4o", tools=[get_weather])
+
+# Start the REPL
+agent.chat(
+    welcome_msg="Welcome to the Interactive Agent Chat! Type 'quit' to exit.",
+    stream=True,  # stream tokens as they arrive
+)</code></pre>
+
+      <h3 id="langchain">LangChain Tool Bridge</h3>
+      <p>The LangChain bridge allows you to reuse LangChain tools within <code>toolproxy</code> and vice-versa, allowing for easy migration and interoperability.</p>
+      <pre><code class="language-python">from toolproxy.integrations.langchain import from_langchain_tool, to_langchain_tool
+
+# 1. Use a LangChain tool in toolproxy:
+from langchain_community.tools import WikipediaQueryRun
+wikipedia = WikipediaQueryRun(...)
+
+tp_tool = from_langchain_tool(wikipedia)
+agent = UniversalAgent(model="...", tools=[tp_tool])
+
+# 2. Use a toolproxy tool in LangChain:
+from toolproxy import tool
+
+@tool
+def custom_calc(a: int, b: int) -> int:
+    "Add two numbers."
+    return a + b
+
+lc_tool = to_langchain_tool(custom_calc)
+# Now pass lc_tool to your LangChain agent's tools list!</code></pre>
+    </section>
+
+    <!-- Memory -->
+    <section id="memory">
+      <h2>Memory</h2>
+      <p>Keep context across multiple <code>agent.run()</code> calls:</p>
+      <pre><code class="language-python">from toolproxy.memory import (
+    ConversationBuffer,    # unlimited history
+    SlidingWindowMemory,   # last N messages
+    TokenWindowMemory,     # fits within token budget
+    JsonFileMemory,        # persistent across restarts (v0.4)
+)
+
+# Unlimited
+memory = ConversationBuffer()
+
+# Last 20 messages (keeps system messages)
+memory = SlidingWindowMemory(max_messages=20)
+
+# Within 4096 tokens (uses char/4 approximation)
+memory = TokenWindowMemory(max_tokens=4096)
+
+# Persistent JSON file
+memory = JsonFileMemory("history.json", max_messages=50)
+
+agent = UniversalAgent(model="...", tools=[...], memory=memory)
+
+agent.run("My name is Alice.")
+agent.run("What's my name?")   # remembers: "Your name is Alice."
+
+agent.clear_memory()           # wipe history without rebuilding agent</code></pre>
+    </section>
+
+    <!-- Observability -->
+    <section id="observability">
+      <h2>Observability &amp; Tracing</h2>
+      <pre><code class="language-python">from toolproxy.observability import FileTracer, PrintTracer, OpenTelemetryTracer
+
+# Print to console
+agent = UniversalAgent(..., tracer=PrintTracer(prefix="[agent]"))
+
+# Write structured JSON to a file
+agent = UniversalAgent(..., tracer=FileTracer("runs.jsonl", mode="append"))
+
+# Emit OpenTelemetry spans
+from opentelemetry import trace
+tracer_provider = trace.get_tracer_provider()
+agent = UniversalAgent(..., tracer=OpenTelemetryTracer(tracer_provider))
+
+# Read recorded runs from a FileTracer
+tracer = FileTracer("runs.jsonl", mode="append")
+runs = tracer.read_runs()
+for run in runs:
+    print(run["prompt"], run["steps"])</code></pre>
+    </section>
+
+    <!-- Execution Policies -->
+    <section id="policies">
+      <h2>Execution Policies</h2>
+      <p>Control which tools the model is allowed to call:</p>
+      <pre><code class="language-python">from toolproxy.config import ExecutionPolicy
+
+# Allow all tools (default)
+policy = ExecutionPolicy(mode="allow_all")
+
+# Whitelist specific tools
+policy = ExecutionPolicy(mode="allow_only", allowed_tools=["get_weather"])
+
+# Require confirmation before dangerous tools
+policy = ExecutionPolicy(
+    mode="confirm_before",
+    confirm_tools=["delete_file", "send_email"],
+)
+
+agent = UniversalAgent(
+    model="...",
+    tools=[...],
+    execution_policy=policy,
+    confirm_callback=lambda tool_name, args: input(f"Allow {tool_name}({args})? [y/N] ") == "y",
+)</code></pre>
+    </section>
+
+    <!-- MCP -->
+    <section id="mcp">
+      <h2>MCP Support</h2>
+      <p>Connect to any <a href="https://modelcontextprotocol.io" target="_blank" rel="noopener">Model Context Protocol</a> server and use its tools:</p>
+      <pre><code class="language-python">import asyncio
+from toolproxy import UniversalAgent
+from toolproxy.mcp import MCPToolset
+
+async def main():
+    # Discover tools from an MCP server
+    toolset = await MCPToolset.from_server("http://localhost:3000")
+    print(f"Discovered {len(toolset)} tools: {[t.name for t in toolset.tools]}")
+
+    agent = UniversalAgent(
+        model="openrouter/mistralai/mistral-7b-instruct",
+    )
+    toolset.register_into(agent.registry)
+
+    result = await agent.arun("Use the MCP tools to answer my question.")
+    print(result.content)
+
+asyncio.run(main())</code></pre>
+    </section>
+
+    <!-- Async -->
+    <section id="async">
+      <h2>Async &amp; Parallel Tools</h2>
+      <p>toolproxy fully supports async — including parallel tool dispatch:</p>
+      <pre><code class="language-python">import asyncio
+from toolproxy import UniversalAgent, tool
+
+@tool
+async def fetch_page(url: str) -> str:
+    """Fetch a webpage asynchronously."""
+    async with httpx.AsyncClient() as c:
+        return (await c.get(url)).text
+
+agent = UniversalAgent(
+    model="openrouter/mistralai/mistral-7b-instruct",
+    tools=[fetch_page],
+)
+
+# When the model requests multiple tools at once (native mode),
+# they are dispatched concurrently via asyncio.gather
+result = await agent.arun("Fetch the homepages of openai.com and anthropic.com")</code></pre>
+    </section>
+
+    <!-- Env vars -->
+    <section id="env">
+      <h2>Environment Variables</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Variable</th><th>Description</th><th>Default</th></tr></thead>
+          <tbody>
+            <tr><td><code>OPENROUTER_API_KEY</code></td><td>API key for OpenRouter</td><td>—</td></tr>
+            <tr><td><code>OPENAI_API_KEY</code></td><td>API key for OpenAI</td><td>—</td></tr>
+            <tr><td><code>ANTHROPIC_API_KEY</code></td><td>API key for Anthropic</td><td>—</td></tr>
+            <tr><td><code>GEMINI_API_KEY</code></td><td>API key for Google Gemini</td><td>—</td></tr>
+            <tr><td><code>GROQ_API_KEY</code></td><td>API key for Groq</td><td>—</td></tr>
+            <tr><td><code>COHERE_API_KEY</code></td><td>API key for Cohere</td><td>—</td></tr>
+            <tr><td><code>AZURE_OPENAI_API_KEY</code></td><td>API key for Azure OpenAI</td><td>—</td></tr>
+            <tr><td><code>AZURE_OPENAI_ENDPOINT</code></td><td>Azure OpenAI endpoint URL</td><td>—</td></tr>
+            <tr><td><code>OLLAMA_BASE_URL</code></td><td>Ollama server URL</td><td><code>http://localhost:11434</code></td></tr>
+            <tr><td><code>OLLAMA_MODEL</code></td><td>Ollama model name</td><td><code>llama3</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Changelog -->
+    <section id="changelog">
+      <h2>Changelog</h2>
+
+      <div class="changelog-entry">
+        <h3>v0.6.0 <span class="cl-tag cl-new">latest</span></h3>
+        <ul>
+          <li>🆕 <strong>Argument auto-repair</strong> — <code>repair_arguments=True</code> fuzzy-matches misspelled params, parses JSON-string values, coerces primitive types, and unwraps <code>{"arguments": {…}}</code> payloads before validation. Exposed as <code>from toolproxy import repair_arguments</code>.</li>
+          <li>🆕 <strong>Usage tracking &amp; budgets</strong> — <code>max_tool_calls</code> and <code>token_budget</code> raise <code>BudgetExceededError</code> on runaway runs; every result now carries <code>result.usage</code> (<code>steps</code>, <code>tool_calls</code>, <code>tokens</code>) via the new <code>UsageTracker</code>.</li>
+          <li>🆕 <strong>Repeated-call / loop detection</strong> — <code>max_repeated_calls</code> raises <code>RepeatedToolCallError</code> when the model loops on the same <code>(tool, args)</code>.</li>
+          <li>🆕 <strong>Tool-name suggestions</strong> — <code>ToolNotFoundError</code> now suggests the closest real tool name (<em>"Did you mean 'get_weather'?"</em>).</li>
+        </ul>
+      </div>
+
+      <div class="changelog-entry">
+        <h3>v0.6.0</h3>
+        <ul>
+          <li>🆕 <strong>Parallel emulated tools</strong> — non-native models can now call multiple tools per step (<code>"type": "tool_calls"</code> action)</li>
+          <li>🆕 <strong>SQLite memory</strong> — <code>SqliteMemory</code> with multi-session support, <code>search()</code>, <code>sessions()</code>, <code>message_count()</code></li>
+          <li>🆕 <strong>StructuredOutputAgent</strong> — get a typed Pydantic model back instead of a string</li>
+          <li>🆕 <strong>Tool timeout</strong> — <code>tool_timeout=N</code> raises <code>ToolTimeoutError</code> for slow tools (sync + async)</li>
+          <li>🆕 <strong>Max concurrency</strong> — <code>max_concurrency=N</code> caps parallel async tool calls via <code>asyncio.Semaphore</code></li>
+          <li>🆕 <strong><code>agent.chat()</code></strong> — one-line interactive terminal REPL with tool indicators</li>
+          <li>🆕 <strong>LangChain bridge</strong> — <code>from_langchain_tool()</code> / <code>to_langchain_tool()</code> (install: <code>pip install toolproxy[langchain]</code>)</li>
+          <li>📈 Test suite: 274 → 369 passing tests</li>
+        </ul>
+      </div>
+
+      <div class="changelog-entry">
+        <h3>v0.4.0</h3>
+        <ul>
+          <li>🆕 <strong>Tool result caching</strong> — <code>InMemoryToolCache</code>, <code>FileToolCache</code> with TTL and LRU eviction</li>
+          <li>🆕 <strong>Retry with exponential backoff</strong> — <code>RetryConfig</code>, <code>with_retry</code>, <code>awith_retry</code>, <code>HTTP_RETRY_CONFIG</code></li>
+          <li>🆕 <strong>Persistent memory</strong> — <code>JsonFileMemory</code> with atomic writes and trimming</li>
+          <li>🆕 <strong>Agent extensions</strong> — <code>add_tool()</code>, <code>reset()</code>, per-run <code>max_steps</code> and <code>extra_tools</code></li>
+          <li>🆕 <strong>FastAPI integration</strong> — <code>create_agent_router()</code> with SSE streaming and API key auth</li>
+          <li>📈 Test suite: 172 → 274 passing tests</li>
+        </ul>
+      </div>
+
+      <div class="changelog-entry">
+        <h3>v0.3.0</h3>
+        <ul>
+          <li>Multi-turn conversation memory (<code>ConversationBuffer</code>, <code>SlidingWindowMemory</code>, <code>TokenWindowMemory</code>)</li>
+          <li>Structured observability (<code>FileTracer</code>, <code>PrintTracer</code>, <code>OpenTelemetryTracer</code>)</li>
+          <li>Model Context Protocol (MCP) client and toolset integration</li>
+          <li>New adapters: Anthropic, Gemini, Groq, Cohere, Azure OpenAI</li>
+          <li>Async streaming (<code>agent.stream()</code>, <code>agent.astream()</code>)</li>
+        </ul>
+      </div>
+
+      <div class="changelog-entry">
+        <h3>v0.2.0</h3>
+        <ul>
+          <li>Async support (<code>arun()</code>, async tool execution with <code>asyncio.gather</code>)</li>
+          <li>Execution policies (<code>allow_all</code>, <code>allow_only</code>, <code>confirm_before</code>)</li>
+          <li>Streaming events (<code>StreamChunk</code>)</li>
+          <li><code>probe_tool_support()</code> async utility</li>
+        </ul>
+      </div>
+
+      <div class="changelog-entry">
+        <h3>v0.1.0</h3>
+        <ul>
+          <li>Initial release: <code>UniversalAgent</code>, <code>@tool</code>, emulated + native modes</li>
+          <li>OpenRouter, OpenAI, Ollama backends</li>
+          <li><code>ConversationBuffer</code> memory, <code>AgentTrace</code></li>
+        </ul>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <p>toolproxy — MIT Licensed. Built for developers who switch models often.</p>
+      <p class="footer-links">
+        <a href="https://pypi.org/project/toolproxy/" target="_blank" rel="noopener">PyPI</a> ·
+        <a href="#top">Back to top</a>
+      </p>
+    </footer>
+
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

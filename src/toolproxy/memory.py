@@ -326,3 +326,178 @@ class JsonFileMemory(BaseMemory):
             f"JsonFileMemory(path={str(self._path)!r}, "
             f"max_messages={self._max_messages!r})"
         )
+
+
+# ---------------------------------------------------------------------------
+# SQLite memory (v0.5) -- queryable, session-aware persistent history
+# ---------------------------------------------------------------------------
+
+class SqliteMemory(BaseMemory):
+    """
+    Persistent, queryable conversation memory backed by SQLite.
+
+    Unlike ``JsonFileMemory`` which stores a flat JSON array,
+    ``SqliteMemory`` supports:
+    - Multiple sessions in a single database file.
+    - Full-text search across messages via SQL LIKE.
+    - Listing all session IDs in the database.
+    - Atomic writes (BEGIN/COMMIT) safe for concurrent access.
+
+    Uses the stdlib ``sqlite3`` module -- no extra dependencies.
+
+    Parameters
+    ----------
+    db_path:
+        Path to the SQLite database file (created if absent).
+    session_id:
+        Logical session identifier. Defaults to ``"default"``.
+    max_messages:
+        Keep at most this many non-system messages. ``None`` = unlimited.
+    preserve_system:
+        When trimming, always keep system-role messages (default True).
+    """
+
+    def __init__(
+        self,
+        db_path,
+        session_id: str = "default",
+        max_messages=None,
+        preserve_system: bool = True,
+    ) -> None:
+        import sqlite3 as _sqlite3
+        from pathlib import Path as _Path
+
+        self._db_path = _Path(db_path)
+        self._session_id = session_id
+        self._max_messages = max_messages
+        self._preserve_system = preserve_system
+        self._conn = _sqlite3.connect(str(self._db_path), check_same_thread=False)
+        self._conn.row_factory = _sqlite3.Row
+        self._init_db()
+
+    def _init_db(self) -> None:
+        with self._conn:
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS messages (
+                    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id   TEXT    NOT NULL,
+                    role         TEXT    NOT NULL,
+                    content      TEXT    NOT NULL,
+                    tool_name    TEXT,
+                    tool_call_id TEXT,
+                    created_at   TEXT    DEFAULT (datetime('now'))
+                )
+                """
+            )
+            self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_session ON messages (session_id)"
+            )
+
+    def load(self):
+        cursor = self._conn.execute(
+            "SELECT role, content, tool_name, tool_call_id FROM messages "
+            "WHERE session_id = ? ORDER BY id ASC",
+            (self._session_id,),
+        )
+        return [
+            Message(
+                role=row["role"],
+                content=row["content"],
+                tool_name=row["tool_name"],
+                tool_call_id=row["tool_call_id"],
+            )
+            for row in cursor.fetchall()
+        ]
+
+    def save(self, messages) -> None:
+        """Atomically replace all messages for this session."""
+        trimmed = self._trim(messages)
+        with self._conn:
+            self._conn.execute(
+                "DELETE FROM messages WHERE session_id = ?",
+                (self._session_id,),
+            )
+            self._conn.executemany(
+                "INSERT INTO messages (session_id, role, content, tool_name, tool_call_id) "
+                "VALUES (?, ?, ?, ?, ?)",
+                [
+                    (self._session_id, m.role, m.content, m.tool_name, m.tool_call_id)
+                    for m in trimmed
+                ],
+            )
+
+    def clear(self) -> None:
+        """Delete all messages for this session only."""
+        with self._conn:
+            self._conn.execute(
+                "DELETE FROM messages WHERE session_id = ?",
+                (self._session_id,),
+            )
+
+    def sessions(self):
+        """Return all distinct session IDs in the database."""
+        cursor = self._conn.execute(
+            "SELECT DISTINCT session_id FROM messages ORDER BY session_id"
+        )
+        return [row[0] for row in cursor.fetchall()]
+
+    def search(self, keyword: str, session_id=None):
+        """
+        Search messages whose content contains *keyword* (case-insensitive).
+
+        Pass session_id="" to search across ALL sessions.
+        """
+        sid = session_id if session_id is not None else self._session_id
+        if sid:
+            cursor = self._conn.execute(
+                "SELECT role, content, tool_name, tool_call_id FROM messages "
+                "WHERE session_id = ? AND content LIKE ? ORDER BY id ASC",
+                (sid, f"%{keyword}%"),
+            )
+        else:
+            cursor = self._conn.execute(
+                "SELECT role, content, tool_name, tool_call_id FROM messages "
+                "WHERE content LIKE ? ORDER BY id ASC",
+                (f"%{keyword}%",),
+            )
+        return [
+            Message(
+                role=row["role"],
+                content=row["content"],
+                tool_name=row["tool_name"],
+                tool_call_id=row["tool_call_id"],
+            )
+            for row in cursor.fetchall()
+        ]
+
+    def message_count(self, session_id=None) -> int:
+        """Return number of messages for session_id (defaults to current)."""
+        sid = session_id or self._session_id
+        cursor = self._conn.execute(
+            "SELECT COUNT(*) FROM messages WHERE session_id = ?", (sid,)
+        )
+        return cursor.fetchone()[0]
+
+    def close(self) -> None:
+        """Close the underlying SQLite connection."""
+        self._conn.close()
+
+    def _trim(self, messages):
+        if self._max_messages is None:
+            return messages
+        if self._preserve_system:
+            system = [m for m in messages if m.role == "system"]
+            non_sys = [m for m in messages if m.role != "system"]
+            return system + non_sys[-self._max_messages:]
+        return messages[-self._max_messages:]
+
+    def __len__(self) -> int:
+        return self.message_count()
+
+    def __repr__(self) -> str:
+        return (
+            f"SqliteMemory(db={str(self._db_path)!r}, "
+            f"session={self._session_id!r}, "
+            f"max_messages={self._max_messages!r})"
+        )

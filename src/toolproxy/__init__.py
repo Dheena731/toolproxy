@@ -19,6 +19,9 @@ Memory (v0.3):
 Memory persistent (v0.4):
     JsonFileMemory
 
+Memory persistent + queryable (v0.5):
+    SqliteMemory
+
 Observability (v0.3):
     BaseTracer, FileTracer, PrintTracer, OpenTelemetryTracer
 
@@ -34,6 +37,9 @@ Caching (v0.4):
 Retry (v0.4):
     RetryConfig, with_retry, awith_retry, HTTP_RETRY_CONFIG
 
+Structured output (v0.5):
+    StructuredOutputAgent, StructuredAgentResponse
+
 Utilities:
     probe_tool_support — (v0.2) async helper to detect native tool support
 
@@ -45,16 +51,22 @@ Exceptions:
     SchemaValidationError
     ModelError
     ExecutionPolicyError
+    ToolTimeoutError      — (v0.5)
+    StructuredOutputError — (v0.5)
 """
 from .agent import UniversalAgent
 from .config import AgentConfig, ExecutionPolicy, probe_tool_support
 from .exceptions import (
+    BudgetExceededError,
     ExecutionPolicyError,
     MaxStepsExceededError,
     ModelError,
+    RepeatedToolCallError,
     SchemaValidationError,
+    StructuredOutputError,
     ToolExecutionError,
     ToolNotFoundError,
+    ToolTimeoutError,
     UniversalAgentError,
 )
 from .llm_client import (
@@ -72,9 +84,11 @@ from .schemas import (
     AgentTrace,
     Message,
     StreamChunk,
+    StructuredAgentResponse,
     ToolCall,
     ToolResult,
     TraceEntry,
+    Usage,
 )
 from .tools import ToolDefinition, ToolRegistry, tool
 
@@ -102,8 +116,17 @@ from .cache import FileToolCache, InMemoryToolCache, ToolCache
 # v0.4 — Retry
 from .retry import HTTP_RETRY_CONFIG, RetryConfig, awith_retry, with_retry
 
-# v0.4 — Persistent memory (JsonFileMemory added to memory module)
+# v0.4 — Persistent memory
 from .memory import JsonFileMemory
+
+# v0.5 — SQLite memory
+from .memory import SqliteMemory
+
+# v0.5 — Structured output
+from .structured import StructuredOutputAgent
+
+# v0.6 — Reliability guardrails
+from .guardrails import CallSignatureCounter, UsageTracker, approx_tokens, repair_arguments
 
 __all__ = [
     # Main API
@@ -124,6 +147,7 @@ __all__ = [
     "ToolCall",
     "ToolResult",
     "TraceEntry",
+    "Usage",
     # Core clients
     "LLMClient",
     "ModelResponse",
@@ -163,6 +187,16 @@ __all__ = [
     "HTTP_RETRY_CONFIG",
     # v0.4 Persistent Memory
     "JsonFileMemory",
+    # v0.5 SQLite Memory
+    "SqliteMemory",
+    # v0.5 Structured Output
+    "StructuredOutputAgent",
+    "StructuredAgentResponse",
+    # v0.6 Reliability guardrails
+    "repair_arguments",
+    "UsageTracker",
+    "CallSignatureCounter",
+    "approx_tokens",
     # Exceptions
     "UniversalAgentError",
     "ToolNotFoundError",
@@ -171,6 +205,10 @@ __all__ = [
     "SchemaValidationError",
     "ModelError",
     "ExecutionPolicyError",
+    "ToolTimeoutError",
+    "StructuredOutputError",
+    "BudgetExceededError",
+    "RepeatedToolCallError",
 ]
 
-__version__ = "0.4.0"
+__version__ = "0.6.0"

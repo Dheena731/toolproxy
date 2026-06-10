@@ -31,6 +31,34 @@ You are a helpful AI assistant with access to the following tools:
 
 You MUST respond with ONLY a valid JSON object. No other text, no markdown, no explanation.
 
+Your response must match EXACTLY one of these formats:
+
+FORMAT 1 - When you need to use ONE tool:
+{{"type": "tool_call", "tool": {{"tool_name": "<name>", "arguments": {{<key>: <value>}}}}}}
+
+FORMAT 2 - When you need to use MULTIPLE tools in parallel (more efficient):
+{{"type": "tool_calls", "tools": [{{"tool_name": "<name>", "arguments": {{...}}}}, {{"tool_name": "<name2>", "arguments": {{...}}}}]}}
+
+FORMAT 3 - When you have a final answer:
+{{"type": "final", "content": "<your answer here>"}}
+
+Rules:
+- Respond ONLY with raw JSON, nothing else.
+- Always choose the correct tool from the list above.
+- Arguments must match the tool's parameter types exactly.
+- Use FORMAT 2 when multiple independent tools can run simultaneously.
+- When you have enough information to answer, use FORMAT 3.
+"""
+
+EMULATED_SYSTEM_TEMPLATE_SINGLE = """\
+You are a helpful AI assistant with access to the following tools:
+
+{tool_descriptions}
+
+## CRITICAL INSTRUCTIONS
+
+You MUST respond with ONLY a valid JSON object. No other text, no markdown, no explanation.
+
 Your response must match EXACTLY one of these two formats:
 
 FORMAT 1 - When you need to use a tool:
@@ -125,10 +153,12 @@ class Planner:
         registry: ToolRegistry,
         mode: str = "auto",
         parse_retries: int = 3,
+        allow_parallel_emulated: bool = True,
     ) -> None:
         self._client = client
         self._registry = registry
         self._parse_retries = parse_retries
+        self._allow_parallel_emulated = allow_parallel_emulated
 
         if mode == "auto":
             self._use_native = client.supports_native_tools()
@@ -208,7 +238,12 @@ class Planner:
 
     def _build_system_message(self) -> Message:
         tool_descriptions = self._registry.to_prompt_description()
-        content = EMULATED_SYSTEM_TEMPLATE.format(tool_descriptions=tool_descriptions)
+        template = (
+            EMULATED_SYSTEM_TEMPLATE
+            if self._allow_parallel_emulated
+            else EMULATED_SYSTEM_TEMPLATE_SINGLE
+        )
+        content = template.format(tool_descriptions=tool_descriptions)
         return Message(role="system", content=content)
 
     def _inject_system(self, messages: List[Message]) -> List[Message]:
@@ -298,8 +333,13 @@ class Planner:
         except Exception as exc:
             raise SchemaValidationError(f"Schema mismatch: {exc}") from exc
 
-        # Validate tool_call has a tool
+        # Validate singular tool_call has a tool
         if action.type == "tool_call" and action.tool is None:
             raise SchemaValidationError("Action type='tool_call' but 'tool' field is missing.")
+
+        # Validate parallel tool_calls has a non-empty list
+        if action.type == "tool_calls":
+            if not action.tools:
+                raise SchemaValidationError("Action type='tool_calls' but 'tools' list is empty or missing.")
 
         return action

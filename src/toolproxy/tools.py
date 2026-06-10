@@ -197,7 +197,7 @@ class ToolRegistry:
         try:
             return self._tools[name]
         except KeyError:
-            raise ToolNotFoundError(name)
+            raise ToolNotFoundError(name, available=list(self._tools.keys()))
 
     def list_tools(self) -> list[ToolDefinition]:
         """Return all registered ToolDefinitions."""

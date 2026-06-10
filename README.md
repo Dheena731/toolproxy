@@ -3,7 +3,7 @@
 [![PyPI version](https://badge.fury.io/py/toolproxy.svg)](https://pypi.org/project/toolproxy/)
 [![Python Versions](https://img.shields.io/pypi/pyversions/toolproxy.svg)](https://pypi.org/project/toolproxy/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-274%20passing-brightgreen)](https://github.com/your-org/toolproxy)
+[![Tests](https://img.shields.io/badge/tests-396%20passing-brightgreen)](https://github.com/your-org/toolproxy)
 
 **Universal Tool-Calling Wrapper for Non-Tool-Native LLMs**
 
@@ -35,6 +35,9 @@ print(result.content)  # → "The weather in Chennai is Sunny, 25°C."
 | Network blips crash my agent | **Retry with backoff** — automatic recovery from transient failures |
 | I lose context between sessions | **Persistent memory** — JSON file-backed history that survives restarts |
 | I want to serve my agent as an HTTP API | **FastAPI integration** — one line to expose run/stream/reset endpoints |
+| The model sends malformed/misspelled arguments | **Argument auto-repair** — fuzzy keys, JSON unwrapping, type coercion before validation *(v0.6)* |
+| A runaway agent quietly racks up a huge bill | **Usage budgets** — cap tool calls and tokens per run; `result.usage` accounting *(v0.6)* |
+| The model gets stuck calling the same tool forever | **Loop detection** — abort on repeated identical calls *(v0.6)* |
 
 ---
 
@@ -74,6 +77,18 @@ pip install "toolproxy[full]"
   - [Persistent File Memory](#persistent-file-memory)
   - [Agent Extensions](#agent-extensions)
   - [FastAPI Integration](#fastapi-integration)
+- [v0.5 Features](#v05-features)
+  - [Parallel Emulated Tools](#parallel-emulated-tools)
+  - [SQLite Memory Backend](#sqlite-memory-backend)
+  - [Structured Output Agent](#structured-output-agent)
+  - [Tool Timeout & Concurrency](#tool-timeout--concurrency)
+  - [Interactive Chat REPL](#interactive-chat-repl)
+  - [LangChain Tool Bridge](#langchain-tool-bridge)
+- [v0.6 Features](#v06-features)
+  - [Argument Auto-Repair](#argument-auto-repair)
+  - [Usage Tracking & Budgets](#usage-tracking--budgets)
+  - [Loop / Repeated-Call Detection](#loop--repeated-call-detection)
+  - [Tool-Name Suggestions](#tool-name-suggestions)
 - [Memory](#memory)
 - [Observability & Tracing](#observability--tracing)
 - [Execution Policies](#execution-policies)
@@ -467,6 +482,265 @@ curl -X POST http://localhost:8000/agent/run \
 
 ---
 
+## v0.5 Features
+
+### Parallel Emulated Tools
+
+For models without native function calling support, `toolproxy` emulates tool calling by guiding the model with an advanced structured prompt. Previously, emulated mode was limited to executing one tool at a time. In v0.5, emulated mode can request and execute **multiple tools in parallel** within a single step:
+
+```python
+agent = UniversalAgent(
+    model="openrouter/google/gemini-2.5-flash",  # emulated tool mode
+    tools=[get_weather, get_stock_price],
+    allow_parallel_emulated=True,  # enabled by default
+)
+
+# If both tools are requested, they execute concurrently in parallel
+await agent.arun("What is the weather in Chennai and the stock price of GOOG?")
+```
+
+Under the hood, the planner requests a list of JSON action structures in a single prompt response, and the executor dispatches them concurrently.
+
+---
+
+### SQLite Memory Backend
+
+`SqliteMemory` is a persistent memory provider backed by a local SQLite database file. It enables multi-session isolation, keyword searching, and history trimming.
+
+```python
+from toolproxy.memory import SqliteMemory
+
+memory = SqliteMemory(
+    db_path="chat_history.db",
+    session_id="session-user-42",
+    max_messages=20,       # trim older messages when limit is reached
+    preserve_system=True,  # keep the system prompt intact when trimming
+)
+
+agent = UniversalAgent(
+    model="...",
+    memory=memory,
+)
+```
+
+**Additional Features:**
+- **Search:** Query the database for past messages using SQL `LIKE` wildcard matching.
+  ```python
+  # Search within the current session:
+  results = memory.search("Python")
+  
+  # Search across all sessions by passing session_id="":
+  all_results = memory.search("Python", session_id="")
+  ```
+- **Sessions:** Get all active session IDs stored in the database.
+  ```python
+  active_sessions = memory.sessions()
+  ```
+- **Message Count:** Query the number of messages.
+  ```python
+  count = memory.message_count()  # or len(memory)
+  ```
+
+---
+
+### Structured Output Agent
+
+`StructuredOutputAgent` wraps a `UniversalAgent` and ensures that the final response validates against a specific Pydantic model instead of a raw text string. It automatically appends the JSON schema requirements to the prompt, validates the model output, and performs an automatic format-retry loop if validation fails.
+
+```python
+from pydantic import BaseModel
+from toolproxy import UniversalAgent
+from toolproxy.structured import StructuredOutputAgent
+
+class MovieDetails(BaseModel):
+    title: str
+    release_year: int
+    genres: list[str]
+    rating: float
+
+agent = UniversalAgent(model="openai/gpt-4o")
+structured_agent = StructuredOutputAgent(agent, output_schema=MovieDetails, max_retries=1)
+
+response = structured_agent.run("Tell me about Inception")
+# response is a StructuredAgentResponse containing the validated model instance
+movie = response.data
+print(f"{movie.title} ({movie.release_year}) - Rating: {movie.rating}")
+```
+
+---
+
+### Tool Timeout & Concurrency
+
+Ensure slow external tools don't freeze your agent, and limit concurrency to prevent rate-limiting or overloading external APIs.
+
+```python
+agent = UniversalAgent(
+    model="...",
+    tools=[slow_tool, other_tool],
+    tool_timeout=5.0,     # cancel any tool execution exceeding 5.0 seconds
+    max_concurrency=3,    # run at most 3 tools in parallel concurrently
+)
+```
+
+- When a tool exceeds the timeout, `toolproxy` raises a `ToolTimeoutError` and logs the event, reporting the failure back to the agent so it can adapt or retry.
+
+---
+
+### Interactive Chat REPL
+
+Quickly interact with your agent in a command-line interface. It handles multi-turn conversation memory, streams response tokens as they arrive, and prints visual indicators when tools are called.
+
+```python
+agent = UniversalAgent(model="openai/gpt-4o", tools=[get_weather])
+
+# Start the REPL
+agent.chat(
+    welcome_msg="Welcome to the Interactive Agent Chat! Type 'quit' to exit.",
+    stream=True,  # stream tokens as they arrive
+)
+```
+
+---
+
+### LangChain Tool Bridge
+
+The LangChain bridge allows you to reuse LangChain tools within `toolproxy` and vice-versa, allowing for easy migration and interoperability.
+
+```python
+from toolproxy.integrations.langchain import from_langchain_tool, to_langchain_tool
+
+# 1. Use a LangChain tool in toolproxy:
+from langchain_community.tools import WikipediaQueryRun
+wikipedia = WikipediaQueryRun(...)
+
+tp_tool = from_langchain_tool(wikipedia)
+agent = UniversalAgent(model="...", tools=[tp_tool])
+
+# 2. Use a toolproxy tool in LangChain:
+from toolproxy import tool
+
+@tool
+def custom_calc(a: int, b: int) -> int:
+    "Add two numbers."
+    return a + b
+
+lc_tool = to_langchain_tool(custom_calc)
+# Now pass lc_tool to your LangChain agent's tools list!
+```
+
+---
+
+## v0.6 Features
+
+**Reliability & Guardrails.** The most common ways LLM tool calling fails in
+production are well documented: models emit *malformed or misspelled arguments*,
+get *stuck calling the same tool in a loop*, and *quietly run up cost* on a
+runaway agent. v0.6 ships four guardrails — all opt-in, all provider-agnostic —
+that defend against exactly those failure modes.
+
+```python
+agent = UniversalAgent(
+    model="openrouter/mistralai/mistral-7b-instruct",
+    tools=[get_weather],
+    repair_arguments=True,    # fix almost-right tool args before they fail
+    max_tool_calls=20,        # hard cap on tool executions per run
+    token_budget=8000,        # hard cap on approx tokens per run
+    max_repeated_calls=3,     # abort if the same call repeats 3×
+)
+
+result = agent.run("What's the weather in Chennai?")
+print(result.usage)   # → Usage(steps=2, tool_calls=1, tokens=143)
+```
+
+### Argument Auto-Repair
+
+Models frequently produce arguments that are *almost* right — a misspelled
+parameter name, a number sent as a string, a JSON object sent as a string, or
+the real arguments wrapped in an extra `{"arguments": {...}}` envelope. With
+`repair_arguments=True`, these are coerced to match the tool's schema **before**
+validation, so the agent makes progress instead of bouncing an error back:
+
+```python
+agent = UniversalAgent(model="...", tools=[get_weather], repair_arguments=True)
+
+# Model emits {"citi": "Paris", "days": "3"} →
+# repaired to {"city": "Paris", "days": 3} and the tool runs successfully.
+```
+
+Repairs applied (each is conservative and only fires when unambiguous):
+
+| Problem | Example | Repaired to |
+|---|---|---|
+| Misspelled key (fuzzy match) | `{"citi": "Paris"}` | `{"city": "Paris"}` |
+| Stringified number | `{"days": "3"}` | `{"days": 3}` |
+| Stringified bool | `{"metric": "no"}` | `{"metric": false}` |
+| JSON string for object/array | `{"opts": '{"a": 1}'}` | `{"opts": {"a": 1}}` |
+| Wrapped payload | `{"arguments": {...}}` | `{...}` |
+
+The repair is also exposed standalone:
+
+```python
+from toolproxy import repair_arguments
+from pydantic import BaseModel
+
+class Args(BaseModel):
+    city: str
+    days: int
+
+repair_arguments(Args, {"citi": "Paris", "days": "3"})
+# → {"city": "Paris", "days": 3}
+```
+
+Anything it cannot confidently fix is passed through untouched, so normal
+Pydantic validation still produces the canonical error message.
+
+### Usage Tracking & Budgets
+
+Every run now returns a `Usage` accounting object, and you can enforce hard
+ceilings to guard against runaway cost and latency:
+
+```python
+agent = UniversalAgent(
+    model="...",
+    tools=[search],
+    max_tool_calls=20,   # raise BudgetExceededError after 20 tool calls
+    token_budget=8000,   # raise BudgetExceededError past ~8000 tokens
+)
+
+result = agent.run("Research this topic thoroughly")
+print(result.usage.steps)       # loop iterations
+print(result.usage.tool_calls)  # tools executed
+print(result.usage.tokens)      # approximate tokens (chars/4 heuristic)
+```
+
+When a limit is exceeded mid-run, `BudgetExceededError` is raised with the
+`limit_kind` (`"tool_calls"` or `"tokens"`), the `limit`, and the amount `used`.
+Limits are **per-run**, not for the agent's lifetime.
+
+### Loop / Repeated-Call Detection
+
+A classic failure is the model calling the same tool with identical arguments
+over and over. `max_repeated_calls` breaks the loop early:
+
+```python
+agent = UniversalAgent(model="...", tools=[get_weather], max_repeated_calls=3)
+
+# If the model requests get_weather(city="Paris") a 3rd identical time,
+# RepeatedToolCallError is raised instead of burning the whole step budget.
+```
+
+### Tool-Name Suggestions
+
+When a model invents or misspells a tool name, `ToolNotFoundError` now suggests
+the closest real tool, and that hint is fed back into the conversation so the
+model can self-correct:
+
+```
+ToolNotFoundError: Tool 'get_wether' not found in registry. Did you mean 'get_weather'?
+```
+
+---
+
 ## Memory
 
 Keep context across multiple `agent.run()` calls:
@@ -629,23 +903,28 @@ result = await agent.arun("Fetch the homepages of openai.com and anthropic.com")
 
 ```
 src/toolproxy/
-  __init__.py          # Public API — all exports
-  agent.py             # UniversalAgent
+  __init__.py          # Public API -- all exports
+  agent.py             # UniversalAgent (+ chat() REPL v0.5)
   llm_client.py        # LLMClient + provider adapters
   tools.py             # @tool decorator + ToolRegistry
-  schemas.py           # Pydantic schemas (Message, ToolCall, …)
-  planner.py           # Prompt building + response parsing
-  executor.py          # Tool execution + policy enforcement + cache
-  loop.py              # LoopController (orchestration)
+  schemas.py           # Pydantic schemas (Message, ToolCall, Action, ...)
+  planner.py           # Prompt building + response parsing (parallel emulated v0.5)
+  executor.py          # Tool execution + policy + cache + timeout/concurrency [v0.5]
+  loop.py              # LoopController (orchestration, parallel emulated v0.5)
   cache.py             # InMemoryToolCache, FileToolCache      [v0.4]
   retry.py             # RetryConfig, with_retry, awith_retry  [v0.4]
-  memory.py            # ConversationBuffer, SlidingWindow, TokenWindow, JsonFileMemory
+  guardrails.py        # repair_arguments, UsageTracker,
+                       # CallSignatureCounter                  [v0.6]
+  memory.py            # ConversationBuffer, SlidingWindow, TokenWindow,
+                       # JsonFileMemory [v0.4], SqliteMemory [v0.5]
+  structured.py        # StructuredOutputAgent                 [v0.5]
   config.py            # AgentConfig, ExecutionPolicy, capability map
   exceptions.py        # Typed exception hierarchy
   mcp.py               # MCPClient, MCPToolset                 [v0.3]
   observability/       # BaseTracer, FileTracer, PrintTracer, OTelTracer
   integrations/
     fastapi.py         # create_agent_router()                 [v0.4]
+    langchain.py       # from/to_langchain_tool()              [v0.5]
 
 examples/
   basic_chat.py
@@ -654,6 +933,12 @@ examples/
   caching_demo.py      # [v0.4]
   persistent_memory.py # [v0.4]
   fastapi_agent.py     # [v0.4]
+  parallel_tools.py    # [v0.5]
+  structured_output.py # [v0.5]
+  chat_repl.py         # [v0.5]
+  argument_repair_demo.py    # [v0.6]
+  budget_guardrails_demo.py  # [v0.6]
+  loop_detection_demo.py     # [v0.6]
 
 tests/
   test_agent_basic.py
@@ -664,13 +949,18 @@ tests/
   test_memory.py
   test_observability.py
   test_mcp.py
-  test_executor.py
-  test_streaming.py
   test_cache.py        # [v0.4]
   test_retry.py        # [v0.4]
   test_file_memory.py  # [v0.4]
   test_agent_extensions.py # [v0.4]
   test_fastapi.py      # [v0.4]
+  test_parallel_emulated.py # [v0.5]
+  test_sqlite_memory.py     # [v0.5]
+  test_structured.py        # [v0.5]
+  test_executor_timeout.py  # [v0.5]
+  test_chat_repl.py         # [v0.5]
+  test_langchain_bridge.py  # [v0.5]
+  test_guardrails.py        # [v0.6]
 ```
 
 ---
@@ -725,6 +1015,25 @@ twine upload dist/*
 ---
 
 ## Changelog
+
+### v0.6.0 — Reliability & Guardrails
+- 🆕 **Argument auto-repair** — `repair_arguments=True` fixes the most common tool-format hallucinations before validation: fuzzy parameter-name matching, JSON-string unwrapping, scalar coercion, and `{"arguments": {...}}` payload unwrapping. Also exposed standalone via `from toolproxy import repair_arguments`.
+- 🆕 **Usage tracking & budgets** — every run returns `result.usage` (`steps`, `tool_calls`, `tokens`); `max_tool_calls` and `token_budget` raise `BudgetExceededError` to stop runaway cost/latency.
+- 🆕 **Loop / repeated-call detection** — `max_repeated_calls` raises `RepeatedToolCallError` when the model is stuck calling the same tool with identical arguments.
+- 🆕 **Tool-name suggestions** — `ToolNotFoundError` now appends a "Did you mean '…'?" hint for the closest registered tool.
+- 🆕 New exports: `repair_arguments`, `UsageTracker`, `CallSignatureCounter`, `approx_tokens`, `Usage`, `BudgetExceededError`, `RepeatedToolCallError`.
+- 🆕 **Docs site** — a static, no-build GitHub Pages site under `docs/`.
+- 📈 Test suite: 369 → 396 passing tests
+
+### v0.5.0
+- 🆕 **Parallel emulated tools** — non-native models can now call multiple tools per step (`"type": "tool_calls"` action)
+- 🆕 **SQLite memory** — `SqliteMemory` with multi-session support, `search()`, `sessions()`, `message_count()`
+- 🆕 **StructuredOutputAgent** — get a typed Pydantic model back instead of a string
+- 🆕 **Tool timeout** — `tool_timeout=N` raises `ToolTimeoutError` for slow tools (sync + async)
+- 🆕 **Max concurrency** — `max_concurrency=N` caps parallel async tool calls via `asyncio.Semaphore`
+- 🆕 **`agent.chat()`** — one-line interactive terminal REPL with tool indicators
+- 🆕 **LangChain bridge** — `from_langchain_tool()` / `to_langchain_tool()` (install: `pip install toolproxy[langchain]`)
+- 📈 Test suite: 274 → 369 passing tests
 
 ### v0.4.0
 - 🆕 **Tool result caching** — `InMemoryToolCache`, `FileToolCache` with TTL and LRU eviction

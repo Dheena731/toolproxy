@@ -4,10 +4,11 @@ Pydantic schemas shared across toolproxy components.
 Covers:
 - Conversation messages
 - Tool calls (native and emulated)
-- Agent Action (emulated mode output schema)
+- Agent Action (emulated mode output schema, v0.5: supports parallel tool_calls)
 - Tool results
 - Trace and final response
 - StreamChunk (streaming events)
+- StructuredAgentResponse (v0.5: typed Pydantic model output)
 """
 from __future__ import annotations
 
@@ -58,15 +59,26 @@ class Action(BaseModel):
     """
     The structured output the LLM must emit in emulated mode.
 
-    type="tool_call"  → the model wants to call a tool.
-    type="final"      → the model is ready to give a final answer.
+    type="tool_call"   → the model wants to call a single tool (backward-compat).
+    type="tool_calls"  → the model wants to call multiple tools in parallel (v0.5).
+    type="final"       → the model is ready to give a final answer.
     """
 
-    type: Literal["tool_call", "final"]
+    type: Literal["tool_call", "tool_calls", "final"]
     tool: Optional[ToolCall] = None
+    # v0.5: parallel emulated tool calls
+    tools: Optional[List[ToolCall]] = None
     content: Optional[str] = None
 
     model_config = ConfigDict(extra="ignore")
+
+    def get_tool_calls(self) -> List[ToolCall]:
+        """Return the list of tool calls regardless of singular/plural type."""
+        if self.type == "tool_calls" and self.tools:
+            return list(self.tools)
+        if self.type == "tool_call" and self.tool is not None:
+            return [self.tool]
+        return []
 
 
 # ---------------------------------------------------------------------------
@@ -116,6 +128,25 @@ class AgentTrace(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Usage accounting (v0.6)
+# ---------------------------------------------------------------------------
+
+class Usage(BaseModel):
+    """
+    Per-run resource accounting attached to an AgentResponse (v0.6).
+
+    - ``steps``      — agent loop iterations executed.
+    - ``tool_calls`` — number of tool executions dispatched.
+    - ``tokens``     — approximate tokens consumed (model output + tool
+      results), estimated with a chars/4 heuristic.
+    """
+
+    steps: int = 0
+    tool_calls: int = 0
+    tokens: int = 0
+
+
+# ---------------------------------------------------------------------------
 # Final agent response
 # ---------------------------------------------------------------------------
 
@@ -125,6 +156,27 @@ class AgentResponse(BaseModel):
     content: str
     trace: Optional[AgentTrace] = None
     steps_taken: int = 0
+    # v0.6 — per-run resource accounting (None when not tracked)
+    usage: Optional[Usage] = None
+
+
+# ---------------------------------------------------------------------------
+# Structured agent response (v0.5)
+# ---------------------------------------------------------------------------
+
+class StructuredAgentResponse(BaseModel):
+    """
+    Returned by StructuredOutputAgent.run() / arun().
+
+    Contains both the parsed Pydantic model instance and the raw string.
+    """
+
+    data: Any  # The validated Pydantic model instance
+    content: str  # Raw string from the model
+    steps_taken: int = 0
+    trace: Optional[AgentTrace] = None
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
 # ---------------------------------------------------------------------------
