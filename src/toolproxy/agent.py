@@ -1,6 +1,12 @@
 """
 UniversalAgent — the main developer-facing API for toolproxy.
 
+v0.5 additions:
+  - ``allow_parallel_emulated`` — let non-native models request multiple tools per step.
+  - ``tool_timeout`` — cancel tool calls that run too long.
+  - ``max_concurrency`` — cap parallel async tool executions.
+  - ``agent.chat()`` — interactive terminal REPL.
+
 v0.4 additions:
   - ``cache`` parameter for tool result caching (InMemoryToolCache/FileToolCache).
   - ``agent.add_tool(fn)`` — dynamically register tools after construction.
@@ -102,6 +108,18 @@ class UniversalAgent:
         Conversation memory for multi-turn interactions.
     tracer : BaseTracer, optional
         Observability tracer (FileTracer, PrintTracer, OpenTelemetryTracer…).
+    repair_arguments : bool
+        (v0.6) Auto-repair malformed tool arguments before validation —
+        fuzzy key matching, JSON-string unwrapping, and scalar coercion.
+    max_tool_calls : int, optional
+        (v0.6) Raise ``BudgetExceededError`` after this many tool calls in a
+        single run. Guards against runaway cost/latency.
+    token_budget : int, optional
+        (v0.6) Raise ``BudgetExceededError`` once approximate token usage
+        (model output + tool results) exceeds this ceiling in a single run.
+    max_repeated_calls : int, optional
+        (v0.6) Raise ``RepeatedToolCallError`` when the same tool is called
+        with identical arguments this many times — breaks tool-call loops.
     """
 
     def __init__(
@@ -117,6 +135,15 @@ class UniversalAgent:
         memory: Optional["BaseMemory"] = None,
         tracer: Optional["BaseTracer"] = None,
         cache: Optional["ToolCache"] = None,
+        # v0.5 params
+        tool_timeout: Optional[float] = None,
+        max_concurrency: Optional[int] = None,
+        allow_parallel_emulated: bool = True,
+        # v0.6 reliability guardrails
+        repair_arguments: bool = False,
+        max_tool_calls: Optional[int] = None,
+        token_budget: Optional[int] = None,
+        max_repeated_calls: Optional[int] = None,
     ) -> None:
         self._config = AgentConfig(
             model=model,
@@ -149,17 +176,24 @@ class UniversalAgent:
             registry=self._registry,
             mode=mode,
             parse_retries=self._config.parse_retries,
+            allow_parallel_emulated=allow_parallel_emulated,
         )
         self._executor = Executor(
             registry=self._registry,
             policy=execution_policy,
             cache=cache,
+            tool_timeout=tool_timeout,
+            max_concurrency=max_concurrency,
+            repair_arguments=repair_arguments,
         )
         self._loop = LoopController(
             planner=self._planner,
             executor=self._executor,
             max_steps=max_steps,
             tracer=tracer,
+            max_tool_calls=max_tool_calls,
+            token_budget=token_budget,
+            max_repeated_calls=max_repeated_calls,
         )
 
     # ------------------------------------------------------------------
@@ -460,3 +494,98 @@ class UniversalAgent:
             f"tools={len(self._registry)}, mode={mode_str}"
             f"{mem_str}{tracer_str}{cache_str})"
         )
+
+    # ------------------------------------------------------------------
+    # Interactive REPL (v0.5)
+    # ------------------------------------------------------------------
+
+    def chat(
+        self,
+        welcome_msg=None,
+        exit_cmd="quit",
+        stream=False,
+    ):
+        """
+        Start an interactive multi-turn terminal chat session.
+
+        The agent reads user input from stdin, runs it, and prints the
+        response. Conversation memory is maintained via the agent's
+        configured memory (if any).
+
+        Parameters
+        ----------
+        welcome_msg:
+            Message printed at startup. Defaults to a standard banner.
+        exit_cmd:
+            Command the user types to end the session. Defaults to 'quit'.
+        stream:
+            If True, stream the agent response character by character
+            using async streaming (asyncio.run).
+
+        Usage::
+
+            agent = UniversalAgent(model="...", tools=[...])
+            agent.chat()
+        """
+        import asyncio
+
+        banner = welcome_msg or (
+            "\n" + "=" * 50 + "\n"
+            + f"  toolproxy Agent Chat\n"
+            + f"  Model: {self.model}\n"
+            + f"  Tools: {len(self._registry)}\n"
+            + f"  Type \'{exit_cmd}\' or Ctrl+C to exit\n"
+            + "=" * 50 + "\n"
+        )
+        print(banner)
+
+        while True:
+            try:
+                user_input = input("You: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print("\n[Session ended]")
+                break
+
+            if not user_input:
+                continue
+            if user_input.lower() == exit_cmd.lower():
+                print("[Goodbye!]")
+                break
+
+            try:
+                if stream:
+                    async def _stream_print():
+                        full = ""
+                        print("Agent: ", end="", flush=True)
+                        async for chunk in self.astream(user_input):
+                            if chunk.tool_call:
+                                print(
+                                    f"\n  [Tool: {chunk.tool_call.tool_name}]",
+                                    flush=True,
+                                )
+                                print("Agent: ", end="", flush=True)
+                            elif chunk.delta:
+                                print(chunk.delta, end="", flush=True)
+                                full += chunk.delta
+                            elif chunk.done:
+                                full = chunk.content
+                        print()
+                        return full
+
+                    asyncio.run(_stream_print())
+                else:
+                    result = self.run(user_input, return_trace=True)
+                    print(f"Agent: {result.content}")
+                    if result.trace and result.trace.steps:
+                        calls = [
+                            e.tool_call.tool_name
+                            for e in result.trace.steps
+                            if e.tool_call
+                        ]
+                        if calls:
+                            print(f"  [Used tools: {', '.join(calls)}]")
+
+            except Exception as exc:
+                print(f"[Error: {exc}]")
+
+        print()
